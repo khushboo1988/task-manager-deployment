@@ -1,0 +1,321 @@
+{% extends "base.html" %}
+{% block title %}— Tasks{% endblock %}
+
+{% block head %}
+<style>
+  .tasks-header {
+    display:flex;justify-content:space-between;align-items:flex-start;
+    margin-bottom:1.5rem;flex-wrap:wrap;gap:1rem;
+  }
+  /* Filters */
+  .filters {
+    display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1.5rem;
+  }
+  .filter-btn {
+    padding:.35rem .85rem;border-radius:20px;font-size:.8rem;font-weight:600;
+    border:1px solid var(--border);background:transparent;color:var(--muted);
+    cursor:pointer;text-decoration:none;transition:all .2s;
+  }
+  .filter-btn:hover, .filter-btn.active {
+    background:var(--surface2);color:var(--text);border-color:var(--accent);
+  }
+  .filter-btn.all.active    { border-color:var(--accent2);color:var(--accent2); }
+  .filter-btn.pending.active { border-color:var(--warning);color:var(--warning); }
+  .filter-btn.progress.active { border-color:var(--accent3);color:var(--accent3); }
+  .filter-btn.done.active   { border-color:var(--success);color:var(--success); }
+  .filter-btn.high.active   { border-color:var(--danger);color:var(--danger); }
+  .filter-btn.medium.active { border-color:var(--warning);color:var(--warning); }
+  .filter-btn.low.active    { border-color:var(--success);color:var(--success); }
+
+  /* Task Cards */
+  .tasks-grid { display:flex;flex-direction:column;gap:.75rem; }
+  .task-card {
+    background:var(--surface);border:1px solid var(--border);
+    border-radius:14px;padding:1.25rem 1.5rem;
+    display:flex;align-items:flex-start;gap:1rem;
+    transition:transform .2s,border-color .2s;
+    border-left:3px solid var(--border);
+  }
+  .task-card:hover { transform:translateX(3px); }
+  .task-card.priority-high   { border-left-color:var(--danger); }
+  .task-card.priority-medium { border-left-color:var(--warning); }
+  .task-card.priority-low    { border-left-color:var(--success); }
+  .task-card.status-done { opacity:.6; }
+  .task-card.status-done .task-title { text-decoration:line-through; }
+
+  .task-main { flex:1;min-width:0; }
+  .task-title { font-weight:700;font-size:.95rem;margin-bottom:.3rem; }
+  .task-desc  { color:var(--muted);font-size:.82rem;margin-bottom:.6rem;
+                white-space:pre-wrap;word-break:break-word; }
+  .task-meta  { display:flex;align-items:center;gap:.6rem;flex-wrap:wrap; }
+
+  .badge {
+    padding:.2rem .6rem;border-radius:20px;font-size:.72rem;font-weight:700;
+    display:inline-flex;align-items:center;gap:.3rem;
+  }
+  .badge-high     { background:rgba(239,68,68,.15);color:var(--danger);border:1px solid rgba(239,68,68,.3); }
+  .badge-medium   { background:rgba(245,158,11,.15);color:var(--warning);border:1px solid rgba(245,158,11,.3); }
+  .badge-low      { background:rgba(16,185,129,.15);color:var(--success);border:1px solid rgba(16,185,129,.3); }
+  .badge-pending  { background:rgba(100,116,139,.15);color:var(--muted);border:1px solid rgba(100,116,139,.3); }
+  .badge-progress { background:rgba(6,182,212,.15);color:var(--accent3);border:1px solid rgba(6,182,212,.3); }
+  .badge-done     { background:rgba(16,185,129,.15);color:var(--success);border:1px solid rgba(16,185,129,.3); }
+
+  .due-date { font-size:.75rem;color:var(--muted);display:flex;align-items:center;gap:.3rem; }
+  .due-date.overdue { color:var(--danger); }
+  .due-date.today   { color:var(--warning); }
+
+  .task-actions { display:flex;align-items:center;gap:.4rem;flex-shrink:0; }
+  .btn-icon {
+    width:32px;height:32px;border-radius:8px;border:1px solid var(--border);
+    background:transparent;color:var(--muted);cursor:pointer;
+    display:flex;align-items:center;justify-content:center;font-size:.9rem;
+    transition:all .2s;
+  }
+  .btn-icon:hover { background:var(--surface2);color:var(--text); }
+  .btn-icon.edit:hover { border-color:var(--accent);color:var(--accent2); }
+  .btn-icon.delete:hover { border-color:var(--danger);color:var(--danger); }
+
+  /* Status quick change */
+  .status-select {
+    background:var(--surface2);border:1px solid var(--border);
+    color:var(--text);padding:.2rem .5rem;border-radius:8px;
+    font-size:.75rem;cursor:pointer;outline:none;font-family:inherit;
+  }
+
+  /* Empty State */
+  .empty-state {
+    text-align:center;padding:4rem 2rem;color:var(--muted);
+  }
+  .empty-state .icon { font-size:3rem;margin-bottom:1rem; }
+  .empty-state p { margin-bottom:1.5rem; }
+
+  /* Notifs */
+  .notif-bar { display:flex;flex-direction:column;gap:.5rem;margin-bottom:1.5rem; }
+  .notif { padding:.65rem 1rem;border-radius:10px;font-size:.82rem;
+           display:flex;align-items:center;gap:.6rem; }
+  .notif.danger  { background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.3); }
+  .notif.warning { background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.3); }
+  .notif.info    { background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.3); }
+</style>
+{% endblock %}
+
+{% block content %}
+
+<!-- Header -->
+<div class="tasks-header">
+  <div>
+    <div class="page-title">My Tasks</div>
+    <div class="page-sub">{{ tasks|length }} task{{ 's' if tasks|length != 1 }}</div>
+  </div>
+  <button class="btn btn-primary" onclick="openModal('createModal')">+ New Task</button>
+</div>
+
+<!-- Notifications -->
+{% if notifications %}
+<div class="notif-bar">
+  {% for n in notifications %}
+  <div class="notif {{ n.type }}">{{ n.icon }} <span>{{ n.message|safe }}</span></div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<!-- Filters -->
+<div class="filters">
+  <span style="color:var(--muted);font-size:.8rem;font-weight:600;align-self:center;">STATUS:</span>
+  <a href="{{ url_for('tasks') }}?priority={{ priority_filter }}" class="filter-btn all {{ 'active' if status_filter == 'all' }}">All</a>
+  <a href="{{ url_for('tasks') }}?status=pending&priority={{ priority_filter }}" class="filter-btn pending {{ 'active' if status_filter == 'pending' }}">⏳ Pending</a>
+  <a href="{{ url_for('tasks') }}?status=in_progress&priority={{ priority_filter }}" class="filter-btn progress {{ 'active' if status_filter == 'in_progress' }}">🔄 In Progress</a>
+  <a href="{{ url_for('tasks') }}?status=done&priority={{ priority_filter }}" class="filter-btn done {{ 'active' if status_filter == 'done' }}">✅ Done</a>
+  <span style="color:var(--muted);font-size:.8rem;font-weight:600;align-self:center;margin-left:.5rem;">PRIORITY:</span>
+  <a href="{{ url_for('tasks') }}?status={{ status_filter }}" class="filter-btn all {{ 'active' if priority_filter == 'all' }}">All</a>
+  <a href="{{ url_for('tasks') }}?status={{ status_filter }}&priority=high" class="filter-btn high {{ 'active' if priority_filter == 'high' }}">🔥 High</a>
+  <a href="{{ url_for('tasks') }}?status={{ status_filter }}&priority=medium" class="filter-btn medium {{ 'active' if priority_filter == 'medium' }}">⚡ Medium</a>
+  <a href="{{ url_for('tasks') }}?status={{ status_filter }}&priority=low" class="filter-btn low {{ 'active' if priority_filter == 'low' }}">🟢 Low</a>
+</div>
+
+<!-- Tasks List -->
+{% if tasks %}
+<div class="tasks-grid">
+  {% for task in tasks %}
+  {% set due = task.due_date %}
+  {% set is_overdue = due and due < today and task.status != 'done' %}
+  {% set is_today   = due and due == today %}
+
+  <div class="task-card priority-{{ task.priority }} status-{{ task.status }}">
+    <div class="task-main">
+      <div class="task-title">{{ task.title }}</div>
+      {% if task.description %}
+      <div class="task-desc">{{ task.description }}</div>
+      {% endif %}
+      <div class="task-meta">
+        <!-- Priority Badge -->
+        {% if task.priority == 'high' %}
+          <span class="badge badge-high">🔥 High</span>
+        {% elif task.priority == 'medium' %}
+          <span class="badge badge-medium">⚡ Medium</span>
+        {% else %}
+          <span class="badge badge-low">🟢 Low</span>
+        {% endif %}
+
+        <!-- Status Badge -->
+        {% if task.status == 'pending' %}
+          <span class="badge badge-pending">⏳ Pending</span>
+        {% elif task.status == 'in_progress' %}
+          <span class="badge badge-progress">🔄 In Progress</span>
+        {% else %}
+          <span class="badge badge-done">✅ Done</span>
+        {% endif %}
+
+        <!-- Due Date -->
+        {% if due %}
+        <span class="due-date {{ 'overdue' if is_overdue else ('today' if is_today else '') }}">
+          📅 {{ due }}
+          {% if is_overdue %} <strong>(OVERDUE)</strong>
+          {% elif is_today %} <strong>(Today!)</strong>
+          {% endif %}
+        </span>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="task-actions">
+      <!-- Quick Status Change -->
+      <form method="POST" action="{{ url_for('quick_status', task_id=task._id) }}">
+        <select class="status-select" name="status" onchange="this.form.submit()">
+          <option value="pending"     {{ 'selected' if task.status == 'pending' }}>⏳ Pending</option>
+          <option value="in_progress" {{ 'selected' if task.status == 'in_progress' }}>🔄 Progress</option>
+          <option value="done"        {{ 'selected' if task.status == 'done' }}>✅ Done</option>
+        </select>
+      </form>
+      <!-- Edit -->
+      <button class="btn-icon edit" onclick="openEdit(
+        '{{ task._id }}',
+        `{{ task.title|replace('`','\\`') }}`,
+        `{{ task.description|replace('`','\\`') }}`,
+        '{{ task.priority }}',
+        '{{ task.status }}',
+        '{{ task.due_date or '' }}'
+      )">✏️</button>
+      <!-- Delete -->
+      <form method="POST" action="{{ url_for('delete_task', task_id=task._id) }}"
+            onsubmit="return confirm('Delete this task?')">
+        <button class="btn-icon delete" type="submit">🗑️</button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+{% else %}
+<div class="empty-state">
+  <div class="icon">📭</div>
+  <p>No tasks found. Create your first task!</p>
+  <button class="btn btn-primary" onclick="openModal('createModal')">+ Add Task</button>
+</div>
+{% endif %}
+
+<!-- ── Create Modal ── -->
+<div class="modal-overlay" id="createModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">✨ New Task</div>
+      <button class="modal-close" onclick="closeModal('createModal')">✕</button>
+    </div>
+    <form method="POST" action="{{ url_for('create_task') }}">
+      <div class="form-group">
+        <label>Title *</label>
+        <input class="form-control" type="text" name="title" placeholder="What needs to be done?" required/>
+      </div>
+      <div class="form-group">
+        <label>Description</label>
+        <textarea class="form-control" name="description" placeholder="Add details..."></textarea>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;">
+        <div class="form-group">
+          <label>Priority</label>
+          <select class="form-control" name="priority">
+            <option value="low">🟢 Low</option>
+            <option value="medium" selected>⚡ Medium</option>
+            <option value="high">🔥 High</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Due Date</label>
+          <input class="form-control" type="date" name="due_date" min="{{ today }}"/>
+        </div>
+      </div>
+      <button class="btn btn-primary" type="submit" style="width:100%;">Create Task →</button>
+    </form>
+  </div>
+</div>
+
+<!-- ── Edit Modal ── -->
+<div class="modal-overlay" id="editModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">✏️ Edit Task</div>
+      <button class="modal-close" onclick="closeModal('editModal')">✕</button>
+    </div>
+    <form method="POST" id="editForm" action="">
+      <div class="form-group">
+        <label>Title *</label>
+        <input class="form-control" type="text" name="title" id="editTitle" required/>
+      </div>
+      <div class="form-group">
+        <label>Description</label>
+        <textarea class="form-control" name="description" id="editDesc"></textarea>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;">
+        <div class="form-group">
+          <label>Priority</label>
+          <select class="form-control" name="priority" id="editPriority">
+            <option value="low">🟢 Low</option>
+            <option value="medium">⚡ Medium</option>
+            <option value="high">🔥 High</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Status</label>
+          <select class="form-control" name="status" id="editStatus">
+            <option value="pending">⏳ Pending</option>
+            <option value="in_progress">🔄 In Progress</option>
+            <option value="done">✅ Done</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Due Date</label>
+        <input class="form-control" type="date" name="due_date" id="editDue"/>
+      </div>
+      <button class="btn btn-primary" type="submit" style="width:100%;">Save Changes →</button>
+    </form>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function openModal(id) {
+    document.getElementById(id).classList.add('open');
+  }
+  function closeModal(id) {
+    document.getElementById(id).classList.remove('open');
+  }
+  // Close on overlay click
+  document.querySelectorAll('.modal-overlay').forEach(el => {
+    el.addEventListener('click', e => {
+      if (e.target === el) el.classList.remove('open');
+    });
+  });
+  function openEdit(id, title, desc, priority, status, due) {
+    document.getElementById('editForm').action = `/tasks/update/${id}`;
+    document.getElementById('editTitle').value    = title;
+    document.getElementById('editDesc').value     = desc;
+    document.getElementById('editPriority').value = priority;
+    document.getElementById('editStatus').value   = status;
+    document.getElementById('editDue').value      = due;
+    openModal('editModal');
+  }
+</script>
+{% endblock %}
